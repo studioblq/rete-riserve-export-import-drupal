@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Rete di Riserve Owl Carousel
  * Description: Gestione template item e shortcode per creare carousel Owl con campi WordPress/ACF.
- * Version: 1.1.3
+ * Version: 1.2.0
  * Author: area051.com
  * Author URI: https://area051.com
  * Update URI: https://github.com/studioblq/rete-riserve-export-import-drupal
@@ -106,6 +106,7 @@ class ReteRiserveOwlCarousel {
         echo '<li><code>category="escursioni"</code> ' . esc_html__('filtra per categoria.', 'rete-riserve-owl-carousel') . '</li>';
         echo '<li><code>tag="nome-tag"</code> ' . esc_html__('filtra per tag.', 'rete-riserve-owl-carousel') . '</li>';
         echo '<li><code>date_field="data_evento" date_from="now"</code> ' . esc_html__('mostra solo eventi da oggi in poi.', 'rete-riserve-owl-carousel') . '</li>';
+        echo '<li><code>date_field="data_evento" start="next" max_items="8"</code> ' . esc_html__('eventi in ordine di data, passati compresi: il carosello si apre sul prossimo evento (o sull\'ultimo, se non ce ne sono di futuri) e mostra al massimo 8 card, prima i prossimi e poi i più recenti passati. Non usare date_from insieme.', 'rete-riserve-owl-carousel') . '</li>';
         echo '<li><code>filter="campo>=valore"</code> ' . esc_html__('filtro avanzato su meta/ACF (se il modulo testo altera i simboli, preferisci date_field/date_from/date_to).', 'rete-riserve-owl-carousel') . '</li>';
         echo '</ul>';
 
@@ -291,7 +292,7 @@ class ReteRiserveOwlCarousel {
         var tItems = Math.max(1, toInt(root.getAttribute('data-items-tablet'), 2));
         var mItems = Math.max(1, toInt(root.getAttribute('data-items-mobile'), 1));
 
-        var page = 0;
+        var pos = Math.max(0, toInt(root.getAttribute('data-start'), 0));
         var perView = dItems;
         var slideWidth = 0;
 
@@ -352,13 +353,19 @@ class ReteRiserveOwlCarousel {
                 s.style.scrollSnapAlign = 'start';
             });
 
-            if (page > pageCount() - 1) { page = pageCount() - 1; }
-            if (page < 0) { page = 0; }
+            pos = clampPos(pos);
         }
 
-        function pageOffset(p) {
-            var step = (slideWidth + margin) * perView;
-            return Math.max(0, p * step);
+        function maxPos() {
+            return Math.max(0, slides.length - perView);
+        }
+
+        function clampPos(p) {
+            return Math.max(0, Math.min(p, maxPos()));
+        }
+
+        function currentPage() {
+            return pos >= maxPos() ? pageCount() - 1 : Math.floor(pos / perView);
         }
 
         function buildDots() {
@@ -376,16 +383,16 @@ class ReteRiserveOwlCarousel {
                     b.type = 'button';
                     b.className = 'rr-carousel__dot';
                     b.setAttribute('aria-label', 'Vai alla pagina ' + (idx + 1));
-                    b.addEventListener('click', function () { go(idx); });
+                    b.addEventListener('click', function () { goTo(idx * perView); });
                     dotsWrap.appendChild(b);
                 })(i);
             }
         }
 
         function render() {
-            var pc = pageCount();
-            if (prevBtn) { prevBtn.disabled = (!loop && page <= 0); }
-            if (nextBtn) { nextBtn.disabled = (!loop && page >= pc - 1); }
+            if (prevBtn) { prevBtn.disabled = (!loop && pos <= 0); }
+            if (nextBtn) { nextBtn.disabled = (!loop && pos >= maxPos()); }
+            var page = currentPage();
 
             if (dotsWrap) {
                 var dots = dotsWrap.children;
@@ -396,42 +403,36 @@ class ReteRiserveOwlCarousel {
             }
         }
 
-        function scrollToPage(targetPage, smooth) {
-            var pc = pageCount();
-            if (loop) {
-                if (targetPage < 0) { targetPage = pc - 1; }
-                else if (targetPage > pc - 1) { targetPage = 0; }
-            } else {
-                targetPage = Math.max(0, Math.min(targetPage, pc - 1));
-            }
-
-            page = targetPage;
-
+        function scrollToPos(target, smooth) {
+            pos = clampPos(target);
             viewport.scrollTo({
-                left: pageOffset(page),
+                left: pos * (slideWidth + margin),
                 behavior: smooth ? 'smooth' : 'auto'
             });
-
             render();
         }
 
-        function go(p) {
-            scrollToPage(p, true);
+        function goTo(p) {
+            scrollToPos(p, true);
         }
 
-        function syncPageFromScroll() {
-            var step = (slideWidth + margin) * perView;
-            if (!step || step <= 0) {
+        function step(direction) {
+            var last = maxPos();
+            if (direction > 0) {
+                goTo(loop && pos >= last ? 0 : pos + perView);
+            } else {
+                goTo(loop && pos <= 0 ? last : pos - perView);
+            }
+        }
+
+        function syncPosFromScroll() {
+            var width = slideWidth + margin;
+            if (!width || width <= 0) {
                 return;
             }
-
-            var nextPage = Math.round(viewport.scrollLeft / step);
-            var maxPage = pageCount() - 1;
-            if (nextPage < 0) { nextPage = 0; }
-            if (nextPage > maxPage) { nextPage = maxPage; }
-
-            if (nextPage !== page) {
-                page = nextPage;
+            var next = clampPos(Math.round(viewport.scrollLeft / width));
+            if (next !== pos) {
+                pos = next;
                 render();
             }
         }
@@ -440,14 +441,14 @@ class ReteRiserveOwlCarousel {
             prevBtn.addEventListener('click', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
-                go(page - 1);
+                step(-1);
             });
         }
         if (nextBtn) {
             nextBtn.addEventListener('click', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
-                go(page + 1);
+                step(1);
             });
         }
 
@@ -457,12 +458,12 @@ class ReteRiserveOwlCarousel {
             resizeTimer = setTimeout(function () {
                 applySizes();
                 buildDots();
-                scrollToPage(page, false);
+                scrollToPos(pos, false);
             }, 150);
         }
         window.addEventListener('resize', onResize);
         window.addEventListener('orientationchange', onResize);
-        viewport.addEventListener('scroll', syncPageFromScroll, { passive: true });
+        viewport.addEventListener('scroll', syncPosFromScroll, { passive: true });
 
         var startX = null, curX = null;
         viewport.addEventListener('touchstart', function (e) {
@@ -475,19 +476,20 @@ class ReteRiserveOwlCarousel {
         viewport.addEventListener('touchend', function () {
             if (startX === null || curX === null) { return; }
             var dx = curX - startX;
-            if (Math.abs(dx) > 40) { go(page + (dx < 0 ? 1 : -1)); }
+            if (Math.abs(dx) > 40) { step(dx < 0 ? 1 : -1); }
             startX = null;
             curX = null;
         });
 
         applySizes();
         buildDots();
-        scrollToPage(0, false);
+        // Opens directly on data-start (e.g. the next event), without animation.
+        scrollToPos(pos, false);
 
         // Recalculate once images have loaded (their size can shift layout).
         window.addEventListener('load', function () {
             applySizes();
-            scrollToPage(page, false);
+            scrollToPos(pos, false);
         });
     }
 
@@ -782,6 +784,8 @@ CSS;
             'empty_text' => '',
             'empty_image' => '',
             'debug' => '0',
+            'start' => '',
+            'max_items' => '',
         ), $atts, 'rr_owl_carousel');
 
         $template_post = $this->find_template_post($atts['template']);
@@ -910,8 +914,12 @@ CSS;
             }
         }
 
-        if ($is_grid_layout) {
-            // Grid pagination is handled after runtime/date filters to keep totals accurate.
+        $start_mode = strtolower(trim((string) $atts['start']));
+        $start_next = !$is_grid_layout && $start_mode === 'next' && $date_field !== '';
+        $max_items = (int) $atts['max_items'] > 0 ? (int) $atts['max_items'] : ($posts_per_page > 0 ? $posts_per_page : 0);
+
+        if ($is_grid_layout || $start_next || !empty($runtime_filters)) {
+            // Date filters and start="next" work on every match: a SQL limit would cut them first.
             $query_args['posts_per_page'] = -1;
         }
 
@@ -998,6 +1006,20 @@ CSS;
             }
 
             $query_posts = $this->apply_runtime_filters($query_posts, $runtime_filters);
+        }
+
+        $start_index = 0;
+        if (!$is_grid_layout && !empty($query_posts)) {
+            if ($start_next) {
+                $selection = $this->select_from_next_event($query_posts, $date_field, $max_items);
+                $query_posts = $selection['posts'];
+                $start_index = $selection['start'];
+                if ($debug_enabled) {
+                    $debug_payload['start_next'] = $selection['debug'];
+                }
+            } elseif ($max_items > 0) {
+                $query_posts = array_slice($query_posts, 0, $max_items);
+            }
         }
 
         if ($debug_enabled) {
@@ -1120,6 +1142,7 @@ CSS;
         echo ' data-nav-position="' . esc_attr($nav_position) . '"';
         echo ' data-dots-position="' . esc_attr($dots_position) . '"';
         echo ' data-margin="' . esc_attr((int) $atts['margin']) . '"';
+        echo ' data-start="' . esc_attr((string) $start_index) . '"';
         echo '>';
 
         echo '<div class="rr-carousel__stage">';
@@ -1757,6 +1780,86 @@ CSS;
         }
 
         return date_i18n($format, $timestamp);
+    }
+
+    /**
+     * start="next": chronological list that opens on the next event (today included).
+     * With no future events it opens on the most recent one. $max keeps the next events
+     * first and fills the rest with the latest past ones.
+     *
+     * @return array{posts: WP_Post[], start: int, debug: array}
+     */
+    protected function select_from_next_event(array $posts, $date_field, $max) {
+        $dated = array();
+        $undated = 0;
+        foreach ($posts as $index => $post) {
+            if (!($post instanceof WP_Post)) {
+                continue;
+            }
+            $raw = get_post_meta((int) $post->ID, $date_field, true);
+            if (($raw === '' || $raw === null) && function_exists('get_field')) {
+                $raw = get_field($date_field, (int) $post->ID, false);
+            }
+            $raw = is_scalar($raw) ? trim((string) $raw) : '';
+            if ($raw === '') {
+                $undated++;
+                continue;
+            }
+            if (preg_match('/^\d{8}$/', $raw)) {
+                $day = $raw;
+            } else {
+                $timestamp = $this->parse_date_to_timestamp($raw);
+                if ($timestamp === false) {
+                    $undated++;
+                    continue;
+                }
+                $day = wp_date('Ymd', (int) $timestamp);
+            }
+            $dated[] = array('post' => $post, 'day' => $day, 'index' => $index);
+        }
+
+        // Chronological, whatever orderby/order say; same day keeps the query order.
+        usort($dated, function ($a, $b) {
+            return strcmp($a['day'], $b['day']) ?: ($a['index'] <=> $b['index']);
+        });
+
+        $today = current_time('Ymd');
+        $next = count($dated);
+        foreach ($dated as $i => $row) {
+            if (strcmp($row['day'], $today) >= 0) {
+                $next = $i;
+                break;
+            }
+        }
+
+        $total = count($dated);
+        $from = 0;
+        $to = $total;
+        if ($max > 0 && $total > $max) {
+            if ($next >= $total) {
+                $from = $total - $max;
+            } else {
+                $from = max(0, min($next, $total - $max));
+            }
+            $to = $from + $max;
+        }
+
+        $selected = array_slice($dated, $from, $to - $from);
+        $start = $next >= $total ? count($selected) - 1 : $next - $from;
+
+        return array(
+            'posts' => array_column($selected, 'post'),
+            'start' => max(0, $start),
+            'debug' => array(
+                'today' => $today,
+                'with_date' => $total,
+                'without_date' => $undated,
+                'future' => $total - min($next, $total),
+                'shown' => count($selected),
+                'start_index' => max(0, $start),
+                'start_day' => isset($selected[max(0, $start)]) ? $selected[max(0, $start)]['day'] : '',
+            ),
+        );
     }
 
     protected function parse_date_to_timestamp($value) {
