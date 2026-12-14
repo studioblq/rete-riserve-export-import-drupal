@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Rete di Riserve Owl Carousel
  * Description: Gestione template item e shortcode per creare carousel Owl con campi WordPress/ACF.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Author: area051.com
  * Author URI: https://area051.com
  * Update URI: https://github.com/studioblq/rete-riserve-export-import-drupal
@@ -104,6 +104,8 @@ class ReteRiserveOwlCarousel {
         echo '<h3 style="margin-top:20px;">' . esc_html__('Filtri utili', 'rete-riserve-owl-carousel') . '</h3>';
         echo '<ul style="list-style:disc;padding-left:20px;">';
         echo '<li><code>category="escursioni"</code> ' . esc_html__('filtra per categoria.', 'rete-riserve-owl-carousel') . '</li>';
+        echo '<li><code>category="eventi,news"</code> ' . esc_html__('più categorie: contenuti in almeno una (anche con |).', 'rete-riserve-owl-carousel') . '</li>';
+        echo '<li><code>category="eventi+bambini"</code> ' . esc_html__('più categorie: solo i contenuti che sono in tutte. Lo stesso vale per tag.', 'rete-riserve-owl-carousel') . '</li>';
         echo '<li><code>tag="nome-tag"</code> ' . esc_html__('filtra per tag.', 'rete-riserve-owl-carousel') . '</li>';
         echo '<li><code>date_field="data_evento" date_from="now"</code> ' . esc_html__('mostra solo eventi da oggi in poi.', 'rete-riserve-owl-carousel') . '</li>';
         echo '<li><code>date_field="data_evento" start="next" max_items="8"</code> ' . esc_html__('eventi in ordine di data, passati compresi: il carosello si apre sul prossimo evento (o sull\'ultimo, se non ce ne sono di futuri) e mostra al massimo 8 card, prima i prossimi e poi i più recenti passati. Non usare date_from insieme.', 'rete-riserve-owl-carousel') . '</li>';
@@ -834,6 +836,8 @@ CSS;
                     'taxonomy' => 'category',
                     'field' => 'slug',
                     'terms' => $category_terms,
+                    // "a,b" or "a|b": in at least one; "a+b": in all of them.
+                    'operator' => strpos((string) $atts['category'], '+') !== false ? 'AND' : 'IN',
                 );
             }
         }
@@ -845,6 +849,8 @@ CSS;
                     'taxonomy' => 'post_tag',
                     'field' => 'slug',
                     'terms' => $tag_terms,
+                    // "a,b" or "a|b": in at least one; "a+b": in all of them.
+                    'operator' => strpos((string) $atts['tag'], '+') !== false ? 'AND' : 'IN',
                 );
             }
         }
@@ -2053,7 +2059,7 @@ CSS;
     }
 
     protected function sanitize_terms_list($terms_raw) {
-        $parts = preg_split('/[|,]+/', (string) $terms_raw);
+        $parts = preg_split('/[|,+]+/', (string) $terms_raw);
         if (!is_array($parts)) {
             return array();
         }
@@ -2075,7 +2081,7 @@ CSS;
             return array();
         }
 
-        $parts = preg_split('/[|,]+/', (string) $terms_raw);
+        $parts = preg_split('/[|,+]+/', (string) $terms_raw);
         if (!is_array($parts)) {
             return array();
         }
