@@ -4,7 +4,7 @@ Tags: polylang, translation, copy
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -28,6 +28,9 @@ Nessuna impostazione e nessun dato salvato. Stato e istruzioni in Area051 WP > C
 Sviluppatori: il filtro `rdr_copia_traduzioni_post_types` cambia l'elenco dei tipi di contenuto gestiti.
 
 == Changelog ==
+
+= 1.1.0 =
+* FIX: Con Divi le pagine tradotte non si aprono più vuote: la traduzione viene salvata subito come bozza con il testo copiato (e le impostazioni Divi, se l'originale è fatto con Divi), così Divi non la sostituisce con il suo segnaposto
 
 = 1.0.0 =
 * Prima versione

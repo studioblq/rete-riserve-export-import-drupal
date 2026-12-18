@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Reti Riserve Copia Traduzioni
  * Description: Con Polylang gratuito, la nuova traduzione creata dal pulsante "+" parte con titolo, contenuto ed estratto del contenuto originale, da tradurre.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Author: area051.com
  * Author URI: https://area051.com
  * Update URI: https://github.com/studioblq/rete-riserve-export-import-drupal
@@ -56,8 +56,78 @@ if (!class_exists('Rdr_Copia_Traduzioni')) {
 
         public function filter_content($content, $post = null) {
             $source = $this->get_source($post);
+            if (!$source) {
+                return $content;
+            }
+            $this->prepare_divi_translation($source, $post);
             // Raw post_content: blocks stay exactly as they are.
-            return $source ? $this->mark_copied($source->post_content) : $content;
+            return $this->mark_copied($source->post_content);
+        }
+
+        /**
+         * Divi: in the block editor it replaces the content of a "clean new post" (an untouched
+         * auto-draft) with its placeholder and asks whether to use the builder; either answer
+         * leaves the page empty. The translation is saved right away as a real draft with the
+         * copied title, content and excerpt, as Divi itself does for its new pages, so the
+         * editor opens it as an existing page. A Divi original also passes on its Divi settings.
+         *
+         * @param WP_Post      $source   Original post.
+         * @param WP_Post|null $new_post New auto-draft.
+         */
+        protected function prepare_divi_translation($source, $new_post) {
+            if (!($new_post instanceof WP_Post) || $new_post->ID <= 0 || $new_post->post_status !== 'auto-draft') {
+                return;
+            }
+            if (!function_exists('et_builder_enabled_for_post_type') || !et_builder_enabled_for_post_type($new_post->post_type)) {
+                return;
+            }
+            /**
+             * Whether to save the new translation as a draft at once (Divi only).
+             *
+             * @param bool    $save
+             * @param WP_Post $source
+             */
+            if (!apply_filters('rdr_copia_traduzioni_save_draft', true, $source)) {
+                return;
+            }
+
+            global $wpdb;
+            $wpdb->update(
+                $wpdb->posts,
+                array(
+                    'post_title' => (string) $source->post_title,
+                    'post_content' => (string) $source->post_content,
+                    'post_excerpt' => (string) $source->post_excerpt,
+                    'post_status' => 'draft',
+                ),
+                array('ID' => (int) $new_post->ID, 'post_status' => 'auto-draft')
+            );
+            clean_post_cache((int) $new_post->ID);
+
+            $content = (string) $source->post_content;
+            $is_divi = get_post_meta($source->ID, '_et_pb_use_builder', true) === 'on'
+                || strpos($content, '[et_pb_section') !== false
+                || strpos($content, '<!-- wp:divi/') !== false;
+            if (!$is_divi) {
+                return;
+            }
+
+            foreach (get_post_meta($source->ID) as $key => $values) {
+                $is_divi_setting = (strpos($key, '_et_pb_') === 0 && strpos($key, '_et_pb_ab_') !== 0)
+                    || in_array($key, array('_et_builder_version', '_et_gb_content_width'), true);
+                if (!$is_divi_setting || !isset($values[0]) || metadata_exists('post', $new_post->ID, $key)) {
+                    continue;
+                }
+                add_post_meta($new_post->ID, $key, maybe_unserialize($values[0]), true);
+            }
+
+            /**
+             * Fires after a Divi translation has been prepared.
+             *
+             * @param int $new_post_id New auto-draft ID.
+             * @param int $source_id   Original post ID.
+             */
+            do_action('rdr_copia_traduzioni_divi_prepared', (int) $new_post->ID, (int) $source->ID);
         }
 
         public function filter_excerpt($excerpt, $post = null) {
